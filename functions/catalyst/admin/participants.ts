@@ -120,6 +120,23 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, data }) 
   }
 
   if (action === "mark_verified") {
+    // Normal self-service payment (dashboard/pay.ts) already requires a
+    // complete profile — including email — before it's even reachable. This
+    // admin shortcut (for recording a payment handed over in person) skips
+    // that whole flow, so it needs its own check: otherwise a participant
+    // could end up "verified" having never given an email at all, with no
+    // way to send their confirmation/ticket.
+    const target = await env.CATALYST_DB.prepare("SELECT email FROM participants WHERE id = ?1").bind(id).first<{ email: string | null }>();
+    if (!target?.email) {
+      return Response.redirect(
+        new URL(
+          `/catalyst/admin/participants?notice=${encodeURIComponent("Can't verify — this participant hasn't given an email yet. Ask them to finish their profile (Guardian & consent step) first.")}`,
+          request.url,
+        ).toString(),
+        303,
+      );
+    }
+
     const latest = await env.CATALYST_DB
       .prepare("SELECT id, status FROM payments WHERE participant_id = ?1 ORDER BY id DESC LIMIT 1")
       .bind(id)
