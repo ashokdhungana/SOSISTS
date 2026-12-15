@@ -66,6 +66,20 @@ p { margin: 0 0 1em; }
   margin-bottom: 18px;
 }
 
+.cat-hero {
+  background: linear-gradient(135deg, var(--amber-bg) 0%, var(--paper-card) 75%);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 18px;
+  box-shadow: 4px 5px 0 0 var(--border-strong);
+  padding: 30px 22px;
+  margin-bottom: 18px;
+  text-align: center;
+}
+.cat-prize-amount {
+  font-family: var(--font-display); font-weight: 700; color: var(--amber);
+  font-size: 3rem; line-height: 1;
+}
+
 .cat-field { display: block; margin-bottom: 16px; }
 .cat-field-label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 6px; }
 .cat-field-help { display: block; font-size: 0.78rem; color: var(--ink-faint); margin-top: 4px; }
