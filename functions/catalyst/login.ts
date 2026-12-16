@@ -12,10 +12,18 @@ const GENERIC_ERROR = "Phone number or PIN didn't match. Double check and try ag
 
 function renderForm(error: string | null | undefined, values: Record<string, string> | undefined, invite?: string) {
   const v = values ?? {};
+  // Some visitors land straight on this page — an old poster, a shared
+  // link, an ad pointed here by mistake — with no account yet. A login
+  // form alone reads as "you need an account already" and they bounce, so
+  // put the same register CTA the main landing page leads with up front.
   return `
     ${banner(error)}
+    <div class="card" style="text-align:center">
+      <p class="cat-muted" style="margin:0 0 10px">First time here?</p>
+      <a class="cat-btn cat-btn-primary cat-btn-block" href="/catalyst/signup${invite ? `?invite=${esc(invite)}` : ""}">Register for CATALYST</a>
+    </div>
     <div class="card">
-      <h1>Log in</h1>
+      <h1>Already registered? Log in</h1>
       <form method="post" action="/catalyst/login${invite ? `?invite=${esc(invite)}` : ""}">
         ${invite ? `<input type="hidden" name="invite" value="${esc(invite)}" />` : ""}
         ${field({ label: "Phone number", name: "phone", type: "tel", required: true, value: v.phone, autocomplete: "tel" })}
@@ -23,7 +31,6 @@ function renderForm(error: string | null | undefined, values: Record<string, str
         ${button("Log in", { type: "submit" })}
       </form>
     </div>
-    <p style="text-align:center"><a href="/catalyst/signup${invite ? `?invite=${esc(invite)}` : ""}">New here? Register</a></p>
     <p style="text-align:center"><a href="/catalyst/forgot-pin">Forgot your PIN?</a></p>
   `;
 }
