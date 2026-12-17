@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build && (node scripts/migrate-d1.mjs || true)",
+    "build": "next build && (node scripts/migrate-d1.mjs || true) && (node scripts/upload-eligibility-placeholder.mjs || true)",
     "start": "next start",
     "lint": "eslint",
     "preview": "npm run build && wrangler pages dev out",
