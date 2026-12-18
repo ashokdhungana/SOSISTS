@@ -1,15 +1,27 @@
 import QRCode from "qrcode";
 import type { Env, PagesFunction } from "../_lib/env";
-import { type AdminSession } from "../_lib/auth";
-import { adminPage, esc, htmlResponse } from "../_lib/html";
+import { type AdminSession, isSameOrigin } from "../_lib/auth";
+import { adminPage, banner, button, esc, htmlResponse } from "../_lib/html";
+import { logAction } from "../_lib/audit";
+import { buildBadgeSheetPdf, type BadgeData } from "../_lib/badge-pdf";
 
 interface Row {
+  id: number;
   reg_no: string;
   verify_code: string | null;
   name: string;
   school: string;
   team_name: string | null;
+  badge_downloaded_at: string | null;
 }
+
+const ROWS_QUERY = `SELECT p.id, p.reg_no, p.verify_code, p.name, p.school, t.name as team_name, p.badge_downloaded_at
+  FROM participants p
+  LEFT JOIN teams t ON t.id = p.team_id
+  JOIN payments pay ON pay.participant_id = p.id AND pay.status = 'verified'
+  WHERE p.removed_at IS NULL
+  GROUP BY p.id
+  ORDER BY t.name, p.name`;
 
 /** Laurel wreath around an atom — hand-drawn once as inline SVG, no image
  * asset to manage. Leaves are plain ellipses rotated around each branch;
@@ -37,17 +49,13 @@ const EMBLEM_SVG = `<svg viewBox="0 0 120 100" width="64" height="53" fill="none
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env, data }) => {
   const admin = data.admin as AdminSession;
-  const { results } = await env.CATALYST_DB
-    .prepare(
-      `SELECT p.reg_no, p.verify_code, p.name, p.school, t.name as team_name
-       FROM participants p
-       LEFT JOIN teams t ON t.id = p.team_id
-       JOIN payments pay ON pay.participant_id = p.id AND pay.status = 'verified'
-       WHERE p.removed_at IS NULL
-       GROUP BY p.id
-       ORDER BY t.name, p.name`,
-    )
-    .all<Row>();
+  const url = new URL(request.url);
+  const notice = url.searchParams.get("notice");
+  const noticeKind = url.searchParams.get("notice_kind") === "bad" ? "bad" : "good";
+
+  const { results } = await env.CATALYST_DB.prepare(ROWS_QUERY).all<Row>();
+  const newRows = results.filter((r) => !r.badge_downloaded_at);
+  const downloadedCount = results.length - newRows.length;
 
   const badges = await Promise.all(
     results.map(async (r) => {
@@ -83,6 +91,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, data }) =
             <div class="badge2-divider"></div>
             <div class="badge2-venue">SOS Hermann Gmeiner School Gandaki<br/>Rambazar, Pokhara &middot; @sos_ists</div>
           </div>
+          ${r.badge_downloaded_at ? '<div class="badge2-downloaded-tag">Downloaded</div>' : ""}
         </div>`;
     }),
   );
@@ -90,9 +99,24 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, data }) =
   const body = `
     <div class="no-print cat-row">
       <h1>ID card sheet</h1>
-      <button class="cat-btn cat-btn-primary" onclick="window.print()">Print all (${results.length})</button>
     </div>
-    <p class="cat-muted no-print">Each card is A6 size (105 &times; 148mm) &mdash; print at 100% scale ("Actual size", not "Fit to page"), cut along the dashed lines.</p>
+    ${banner(notice, noticeKind)}
+    <div class="card no-print">
+      <p>
+        <strong>${newRows.length}</strong> new (not yet downloaded) &middot;
+        <strong>${downloadedCount}</strong> already downloaded &middot;
+        <strong>${results.length}</strong> total verified
+      </p>
+      <form method="post" action="/catalyst/admin/badges" class="cat-row">
+        <input type="hidden" name="action" value="download_new" />
+        ${button(`Download PDF (new: ${newRows.length})`, { type: "submit" })}
+      </form>
+      <form method="post" action="/catalyst/admin/badges" class="cat-row" style="margin-top:8px" data-confirm="Re-download ALL ${results.length} ID cards, including the ${downloadedCount} already downloaded? Use this only if you need to re-print the whole batch.">
+        <input type="hidden" name="action" value="download_all" />
+        ${button(`Download PDF (all ${results.length})`, { type: "submit", variant: "ghost" })}
+      </form>
+      <p class="cat-muted" style="margin-top:8px">4 A6 cards (105&times;148mm) per A4 sheet. Open the downloaded PDF and print at 100% scale ("Actual size"), then cut along the dashed lines.</p>
+    </div>
     <div class="badge-sheet">${badges.join("")}</div>
   `;
 
@@ -100,10 +124,15 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, data }) =
 <style>
     .badge-sheet { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
     .badge2 {
+      position: relative;
       width: 105mm; height: 148mm; box-sizing: border-box; overflow: hidden;
       border: 1.5px dashed var(--border-strong); border-radius: 12px;
-      display: flex; flex-direction: column; page-break-inside: avoid;
+      display: flex; flex-direction: column;
       font-family: var(--font-sans); background: #fff;
+    }
+    .badge2-downloaded-tag {
+      position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.55); color: #fff;
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
     }
     .badge2-top {
       position: relative; background: linear-gradient(135deg, #16335f 0%, #2a5298 100%);
@@ -151,11 +180,46 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, data }) =
     .badge2-date-month { display: block; font-size: 2.4mm; font-weight: 700; color: #f5a623; letter-spacing: 0.06em; margin-top: 0.8mm; }
     .badge2-divider { width: 1px; align-self: stretch; background: rgba(255,255,255,0.3); }
     .badge2-venue { font-size: 2.5mm; font-weight: 600; line-height: 1.4; }
-    @media print {
-      @page { size: A4; margin: 8mm; }
-      .badge-sheet { grid-template-columns: repeat(2, 105mm); grid-auto-rows: 148mm; justify-content: center; gap: 4mm; }
-    }
   </style>`;
 
   return htmlResponse(adminPage({ title: "ID card sheet — CATALYST Admin", body, head, path: new URL(request.url).pathname, role: admin.role }));
+};
+
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, data }) => {
+  if (!isSameOrigin(request)) return new Response("Bad request", { status: 400 });
+  const admin = data.admin as AdminSession;
+  const form = await request.formData();
+  const action = String(form.get("action") ?? "");
+
+  const { results } = await env.CATALYST_DB.prepare(ROWS_QUERY).all<Row>();
+  const toInclude = action === "download_all" ? results : results.filter((r) => !r.badge_downloaded_at);
+
+  if (toInclude.length === 0) {
+    return Response.redirect(
+      new URL(`/catalyst/admin/badges?notice=${encodeURIComponent("Nothing new to download — everyone verified already has a downloaded card.")}&notice_kind=bad`, request.url).toString(),
+      303,
+    );
+  }
+
+  const badgeData: BadgeData[] = toInclude.map((r) => ({
+    regNo: r.reg_no,
+    verifyCode: r.verify_code,
+    name: r.name,
+    school: r.school,
+    teamName: r.team_name,
+  }));
+  const pdfBytes = await buildBadgeSheetPdf(badgeData);
+
+  const now = new Date().toISOString();
+  for (const r of toInclude) {
+    await env.CATALYST_DB.prepare("UPDATE participants SET badge_downloaded_at = ?1 WHERE id = ?2").bind(now, r.id).run();
+  }
+  await logAction(env.CATALYST_DB, admin.adminId, "download_badges", undefined, `count=${toInclude.length} mode=${action}`);
+
+  return new Response(pdfBytes as BodyInit, {
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="catalyst-id-cards-${now.slice(0, 10)}.pdf"`,
+    },
+  });
 };

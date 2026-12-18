@@ -27,7 +27,7 @@ const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
  * caller (buildTicketPdf must never throw — it runs inline in a "confirm
  * payment" admin action, not somewhere a failure is safe to propagate).
  */
-function toPdfSafeText(text: string, fallback: string): string {
+export function toPdfSafeText(text: string, fallback: string): string {
   const safe = text
     .replace(/[^\x20-\x7E]/g, "")
     .replace(/\s+/g, " ")
@@ -35,7 +35,7 @@ function toPdfSafeText(text: string, fallback: string): string {
   return safe || fallback;
 }
 
-function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+export function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = "";
