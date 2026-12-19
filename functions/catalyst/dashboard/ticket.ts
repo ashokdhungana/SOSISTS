@@ -1,19 +1,14 @@
 import QRCode from "qrcode";
 import type { Env, PagesFunction } from "../_lib/env";
 import { deriveStatus, getTeamById, type ParticipantRow } from "../_lib/db";
-import { generateVerifyCode } from "../_lib/regno";
+import { ensureVerifyCode } from "../_lib/regno";
 import { esc, htmlResponse, page } from "../_lib/html";
 
 export const onRequestGet: PagesFunction<Env> = async ({ env, data }) => {
   const participant = data.participant as ParticipantRow;
   const status = await deriveStatus(env.CATALYST_DB, participant);
 
-  // Accounts created before verification codes existed won't have one yet.
-  let verifyCode = participant.verify_code;
-  if (!verifyCode) {
-    verifyCode = await generateVerifyCode(env.CATALYST_DB);
-    await env.CATALYST_DB.prepare("UPDATE participants SET verify_code = ?1 WHERE id = ?2").bind(verifyCode, participant.id).run();
-  }
+  const verifyCode = await ensureVerifyCode(env.CATALYST_DB, participant.id, participant.verify_code);
 
   if (status !== "confirmed" && status !== "checked_in") {
     return htmlResponse(

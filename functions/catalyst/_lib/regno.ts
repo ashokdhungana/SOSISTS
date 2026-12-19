@@ -34,6 +34,15 @@ export async function generateVerifyCode(db: D1Database): Promise<string> {
   throw new Error("Could not generate a unique verification code after 20 attempts");
 }
 
+/** Accounts created before verification codes existed won't have one yet —
+ * backfill on first use rather than requiring a one-off migration pass. */
+export async function ensureVerifyCode(db: D1Database, participantId: number, currentCode: string | null): Promise<string> {
+  if (currentCode) return currentCode;
+  const code = await generateVerifyCode(db);
+  await db.prepare("UPDATE participants SET verify_code = ?1 WHERE id = ?2").bind(code, participantId).run();
+  return code;
+}
+
 export function randomToken(bytes = 24): string {
   const arr = crypto.getRandomValues(new Uint8Array(bytes));
   return Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");

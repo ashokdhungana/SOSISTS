@@ -4,7 +4,7 @@ import { getConfig } from "./config";
 import { sendEmail } from "./email";
 import { paymentVerifiedEmail, TICKET_QR_CID } from "./email-templates";
 import { buildTicketPdf } from "./ticket-pdf";
-import { generateVerifyCode } from "./regno";
+import { ensureVerifyCode } from "./regno";
 
 /** Fire-and-forget: a misconfigured or failing email should never break an
  * admin action that already succeeded in the database. */
@@ -41,12 +41,7 @@ export async function notifyPaymentVerified(env: Env, db: D1Database, participan
   // name wasn't plain ASCII, since pdf-lib's standard fonts can't encode
   // that and threw outside of any try/catch).
   try {
-    // Accounts created before verification codes existed won't have one yet.
-    let verifyCode = participant.verify_code;
-    if (!verifyCode) {
-      verifyCode = await generateVerifyCode(db);
-      await db.prepare("UPDATE participants SET verify_code = ?1 WHERE id = ?2").bind(verifyCode, participantId).run();
-    }
+    const verifyCode = await ensureVerifyCode(db, participantId, participant.verify_code);
 
     const { html, text } = paymentVerifiedEmail({
       name: participant.name,

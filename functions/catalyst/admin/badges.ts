@@ -1,9 +1,10 @@
 import QRCode from "qrcode";
-import type { Env, PagesFunction } from "../_lib/env";
+import type { D1Database, Env, PagesFunction } from "../_lib/env";
 import { type AdminSession, isSameOrigin } from "../_lib/auth";
 import { adminPage, banner, button, esc, htmlResponse } from "../_lib/html";
 import { logAction } from "../_lib/audit";
 import { buildBadgeSheetPdf, type BadgeData } from "../_lib/badge-pdf";
+import { ensureVerifyCode } from "../_lib/regno";
 
 interface Row {
   id: number;
@@ -22,6 +23,15 @@ const ROWS_QUERY = `SELECT p.id, p.reg_no, p.verify_code, p.name, p.school, t.na
   WHERE p.removed_at IS NULL
   GROUP BY p.id
   ORDER BY t.name, p.name`;
+
+/** Verified-but-missing-a-code rows predate verify_code (or were bulk-
+ * imported via a migration that didn't set one) — badges need a real code
+ * in every QR, so backfill before this list is ever displayed or printed. */
+async function ensureAllVerifyCodes(db: D1Database, rows: Row[]): Promise<void> {
+  for (const r of rows) {
+    if (!r.verify_code) r.verify_code = await ensureVerifyCode(db, r.id, r.verify_code);
+  }
+}
 
 /** Laurel wreath around an atom — hand-drawn once as inline SVG, no image
  * asset to manage. Leaves are plain ellipses rotated around each branch;
@@ -54,6 +64,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, data }) =
   const noticeKind = url.searchParams.get("notice_kind") === "bad" ? "bad" : "good";
 
   const { results } = await env.CATALYST_DB.prepare(ROWS_QUERY).all<Row>();
+  await ensureAllVerifyCodes(env.CATALYST_DB, results);
   const newRows = results.filter((r) => !r.badge_downloaded_at);
   const downloadedCount = results.length - newRows.length;
 
@@ -192,6 +203,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, data }) 
   const action = String(form.get("action") ?? "");
 
   const { results } = await env.CATALYST_DB.prepare(ROWS_QUERY).all<Row>();
+  await ensureAllVerifyCodes(env.CATALYST_DB, results);
   const toInclude = action === "download_all" ? results : results.filter((r) => !r.badge_downloaded_at);
 
   if (toInclude.length === 0) {
