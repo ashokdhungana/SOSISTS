@@ -138,18 +138,23 @@ export async function deriveStatus(
   db: D1Database,
   p: ParticipantRow,
 ): Promise<RegistrationStatus> {
-  if (!hasCompleteProfile(p) || !(await isTeamReady(db, p))) return "incomplete";
   const payment = await getLatestPayment(db, p.id);
-  if (!payment || payment.status === "unpaid") return "awaiting_payment";
-  if (payment.status === "submitted" || payment.status === "cash_pending") return "payment_under_review";
-  if (payment.status === "rejected") return "awaiting_payment";
-  if (payment.status === "verified") {
+
+  // A verified payment unlocks the ticket/QR on its own — an incomplete
+  // guardian profile or an unfinalized team no longer blocks it. Those are
+  // separate admin-tracked concerns (see Applications/Teams), not gates on
+  // "has this person paid and can they get in."
+  if (payment?.status === "verified") {
     const scan = await db
       .prepare("SELECT 1 FROM scans WHERE participant_id = ?1 AND kind IN ('checkin_d1','checkin_d2') LIMIT 1")
       .bind(p.id)
       .first();
     return scan ? "checked_in" : "confirmed";
   }
+
+  if (!hasCompleteProfile(p) || !(await isTeamReady(db, p))) return "incomplete";
+  if (!payment || payment.status === "unpaid") return "awaiting_payment";
+  if (payment.status === "submitted" || payment.status === "cash_pending") return "payment_under_review";
   return "awaiting_payment";
 }
 
