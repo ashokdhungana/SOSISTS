@@ -73,7 +73,15 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, data }) =
                   ? `<form method="post" action="/catalyst/admin/participants" style="display:inline" data-confirm="Mark ${esc(r.name)} as unverified?">
                        <input type="hidden" name="action" value="mark_unverified" /><input type="hidden" name="id" value="${r.id}" />
                        <button type="submit" class="cat-btn cat-btn-ghost" style="min-height:0;padding:4px 10px;font-size:0.8rem">Mark unverified</button>
-                     </form>`
+                     </form>
+                     ${
+                       r.email
+                         ? `<form method="post" action="/catalyst/admin/participants" style="display:inline" data-confirm="Resend the confirmation/ticket email to ${esc(r.name)} (${esc(r.email)})?">
+                              <input type="hidden" name="action" value="resend_email" /><input type="hidden" name="id" value="${r.id}" />
+                              <button type="submit" class="cat-btn cat-btn-ghost" style="min-height:0;padding:4px 10px;font-size:0.8rem">Resend ticket email</button>
+                            </form>`
+                         : ""
+                     }`
                   : `<form method="post" action="/catalyst/admin/participants" style="display:inline" data-confirm="Mark ${esc(r.name)} as payment verified?">
                        <input type="hidden" name="action" value="mark_verified" /><input type="hidden" name="id" value="${r.id}" />
                        <button type="submit" class="cat-btn cat-btn-ghost" style="min-height:0;padding:4px 10px;font-size:0.8rem">Mark verified</button>
@@ -161,6 +169,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, data }) 
     await logAction(env.CATALYST_DB, admin.adminId, "mark_verified", `participant:${id}`);
     await notifyPaymentVerified(env, env.CATALYST_DB, id, new URL(request.url).origin);
     return Response.redirect(new URL("/catalyst/admin/participants?notice=Marked verified.", request.url).toString(), 303);
+  }
+
+  if (action === "resend_email") {
+    await notifyPaymentVerified(env, env.CATALYST_DB, id, new URL(request.url).origin);
+    await logAction(env.CATALYST_DB, admin.adminId, "resend_ticket_email", `participant:${id}`);
+    return Response.redirect(new URL("/catalyst/admin/participants?notice=Email sent (if their address is valid and email is configured).", request.url).toString(), 303);
   }
 
   if (action === "mark_unverified") {
