@@ -71,6 +71,7 @@ const ADMIN_NAV: { href: string; label: string }[] = [
   { href: "/catalyst/admin", label: "Overview" },
   { href: "/catalyst/admin/payments", label: "Payments" },
   { href: "/catalyst/admin/participants", label: "Participants" },
+  { href: "/catalyst/admin/walkin", label: "Add walk-in" },
   { href: "/catalyst/admin/applications", label: "Applications" },
   { href: "/catalyst/admin/teams", label: "Teams" },
   { href: "/catalyst/admin/solo", label: "Solo matching" },
